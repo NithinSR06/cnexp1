@@ -1,0 +1,104 @@
+#include "ns3/core-module.h"
+#include "ns3/network-module.h"
+#include "ns3/internet-module.h"
+#include "ns3/point-to-point-module.h"
+#include "ns3/csma-module.h"
+#include "ns3/wifi-module.h"
+#include "ns3/mobility-module.h"
+#include "ns3/applications-module.h"
+#include "ns3/netanim-module.h"
+using namespace ns3;
+
+int main ()
+{
+  LogComponentEnable ("UdpEchoClientApplication", LOG_LEVEL_INFO);
+  LogComponentEnable ("UdpEchoServerApplication", LOG_LEVEL_INFO);
+
+  // Wired part: n0 (AP) --p2p-- n1, and n1..n4 on a CSMA bus
+  NodeContainer p2pNodes;
+  p2pNodes.Create (2);
+
+  PointToPointHelper p2p;
+  p2p.SetDeviceAttribute ("DataRate", StringValue ("5Mbps"));
+  p2p.SetChannelAttribute ("Delay", StringValue ("2ms"));
+  NetDeviceContainer p2pDevices = p2p.Install (p2pNodes);
+
+  NodeContainer csmaNodes;
+  csmaNodes.Add (p2pNodes.Get (1));
+  csmaNodes.Create (3);
+
+  CsmaHelper csma;
+  csma.SetChannelAttribute ("DataRate", StringValue ("100Mbps"));
+  csma.SetChannelAttribute ("Delay", TimeValue (NanoSeconds (6560)));
+  NetDeviceContainer csmaDevices = csma.Install (csmaNodes);
+
+  // Wireless part: 3 Wi-Fi stations (n5, n6, n7), n0 is the access point
+  NodeContainer wifiStaNodes;
+  wifiStaNodes.Create (3);
+  NodeContainer wifiApNode = p2pNodes.Get (0);
+
+  YansWifiChannelHelper channel = YansWifiChannelHelper::Default ();
+  YansWifiPhyHelper phy = YansWifiPhyHelper::Default ();
+  phy.SetChannel (channel.Create ());
+
+  WifiHelper wifi;
+  wifi.SetRemoteStationManager ("ns3::AarfWifiManager");
+
+  WifiMacHelper mac;
+  Ssid ssid = Ssid ("ns-3-ssid");
+  mac.SetType ("ns3::StaWifiMac", "Ssid", SsidValue (ssid), "ActiveProbing", BooleanValue (false));
+  NetDeviceContainer staDevices = wifi.Install (phy, mac, wifiStaNodes);
+
+  mac.SetType ("ns3::ApWifiMac", "Ssid", SsidValue (ssid));
+  NetDeviceContainer apDevices = wifi.Install (phy, mac, wifiApNode);
+
+  // Positions: stations move randomly, AP stays fixed
+  MobilityHelper mobility;
+  mobility.SetPositionAllocator ("ns3::GridPositionAllocator",
+                                 "MinX", DoubleValue (0.0), "MinY", DoubleValue (0.0),
+                                 "DeltaX", DoubleValue (5.0), "DeltaY", DoubleValue (10.0),
+                                 "GridWidth", UintegerValue (3), "LayoutType", StringValue ("RowFirst"));
+  mobility.SetMobilityModel ("ns3::RandomWalk2dMobilityModel",
+                             "Bounds", RectangleValue (Rectangle (-50, 50, -50, 50)));
+  mobility.Install (wifiStaNodes);
+  mobility.SetMobilityModel ("ns3::ConstantPositionMobilityModel");
+  mobility.Install (wifiApNode);
+
+  // Internet stack and IP addresses
+  InternetStackHelper stack;
+  stack.Install (csmaNodes);
+  stack.Install (wifiApNode);
+  stack.Install (wifiStaNodes);
+
+  Ipv4AddressHelper address;
+  address.SetBase ("10.1.1.0", "255.255.255.0");
+  address.Assign (p2pDevices);
+  address.SetBase ("10.1.2.0", "255.255.255.0");
+  Ipv4InterfaceContainer csmaInterfaces = address.Assign (csmaDevices);
+  address.SetBase ("10.1.3.0", "255.255.255.0");
+  address.Assign (staDevices);
+  address.Assign (apDevices);
+
+  // Server on n4 (bus), client on Wi-Fi station n7
+  UdpEchoServerHelper server (9);
+  server.Install (csmaNodes.Get (3)).Start (Seconds (1.0));
+
+  UdpEchoClientHelper client (csmaInterfaces.GetAddress (3), 9);
+  client.SetAttribute ("MaxPackets", UintegerValue (1));
+  client.SetAttribute ("PacketSize", UintegerValue (1024));
+  client.Install (wifiStaNodes.Get (2)).Start (Seconds (2.0));
+
+  Ipv4GlobalRoutingHelper::PopulateRoutingTables ();
+
+  // NetAnim file and positions of the wired nodes
+  AnimationInterface anim ("wifi7.xml");
+  anim.SetConstantPosition (p2pNodes.Get (0), 10.0, 10.0);
+  anim.SetConstantPosition (csmaNodes.Get (0), 20.0, 20.0);
+  anim.SetConstantPosition (csmaNodes.Get (1), 30.0, 30.0);
+  anim.SetConstantPosition (csmaNodes.Get (2), 40.0, 40.0);
+  anim.SetConstantPosition (csmaNodes.Get (3), 50.0, 50.0);
+
+  Simulator::Stop (Seconds (10.0));   // needed: Wi-Fi beacons never end on their own
+  Simulator::Run ();
+  Simulator::Destroy ();
+}
