@@ -1,0 +1,82 @@
+import pandas as pd
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+# Step 3: Load Dataset
+df = pd.read_csv("Titanic.csv") # Change filename if required
+# =====================================================
+# DATA PROFILING
+# =====================================================
+print("\n========== FIRST 5 RECORDS ==========")
+print(df.head())
+print("\n========== DATASET SHAPE ==========")
+print(df.shape)
+print("\n========== DATA TYPES ==========")
+print(df.dtypes)
+print("\n========== DATASET INFO ==========")
+df.info()
+print("\n========== STATISTICAL SUMMARY ==========")
+print(df.describe(include='all'))
+print("\n========== MISSING VALUES ==========")
+print(df.isnull().sum())
+print("\n========== DUPLICATE RECORDS ==========")
+print(df.duplicated().sum())
+# Remove duplicate rows
+df.drop_duplicates(inplace=True)
+# =====================================================
+# MISSING VALUE TREATMENT
+# =====================================================
+# Age -> Median
+if 'Age' in df.columns:
+df['Age'].fillna(df['Age'].median(), inplace=True)
+# Fare -> Median
+if 'Fare' in df.columns:
+df['Fare'].fillna(df['Fare'].median(), inplace=True)
+# Embarked -> Mode
+if 'Embarked' in df.columns:
+df['Embarked'].fillna(df['Embarked'].mode()[0], inplace=True)
+# Cabin has many missing values
+if 'Cabin' in df.columns:
+df.drop('Cabin', axis=1, inplace=True)
+# =====================================================
+# ENCODING CATEGORICAL VARIABLES
+# =====================================================
+encoder = LabelEncoder()
+if 'Sex' in df.columns:
+df['Sex'] = encoder.fit_transform(df['Sex'])
+if 'Embarked' in df.columns:
+df['Embarked'] = encoder.fit_transform(df['Embarked'])
+# =====================================================
+# SAVE CLEANED DATASET
+# =====================================================
+cleaned_file = "cleaned_titanic.csv"
+df.to_csv(cleaned_file, index=False)
+print("\nCleaned Dataset Saved Successfully!")
+# =====================================================
+# FEATURE SCALING
+# =====================================================
+scaled_df = df.copy()
+# Scale only feature columns
+scale_cols = ['Age', 'Fare', 'SibSp', 'Parch']
+available_cols = [col for col in scale_cols if col in scaled_df.columns]
+scaler = StandardScaler()
+scaled_df[available_cols] = scaler.fit_transform(
+scaled_df[available_cols]
+)
+# =====================================================
+# SAVE SCALED DATASET
+# =====================================================
+scaled_file = "scaled_titanic.csv"
+scaled_df.to_csv(scaled_file, index=False)
+print("\nScaled Dataset Saved Successfully!")
+# =====================================================
+# DISPLAY RESULTS
+# =====================================================
+print("\n========== CLEANED DATASET ==========")
+print(df.head())
+print("\n========== SCALED DATASET ==========")
+print(scaled_df.head())
+# =====================================================
+# DOWNLOAD FILES
+# =====================================================
+files.download(cleaned_file)
+files.download(scaled_file)
+print("\nPreprocessing Completed Successfully!")
